@@ -21,6 +21,10 @@ The game uses the real kibble-pay SDK by default (loaded from https://kibble-pay
 ## Tests
 - `npm test`: combat logic, netcode determinism (two simulated peers over a laggy, jittery link), and the rename audit (fails on any banned franchise term or real-token brand string).
 - `npm run e2e`: single-player Playwright run (desktop + iPhone 13 landscape).
+- `npm run e2e:touch` (also part of `npm run e2e`): Phase 1 touch e2e at 844x390, 750x342 and 667x375 with real touch events. One-tap special buttons (SHOT, OVER, RISE, RUSH, SLIDE, SUPER) hidden outside fights, laid out clear of the stick/attacks/HUD, each producing its special from one tap (both facings), SUPER gated on a full bag meter, stick held while tapping, settings switch (`mb.tsp`).
 - `npm run e2e:online`: two browser contexts play real online matches. Scenarios: a desktop private room over WebRTC, a desktop ranked quick match with two SIWS-signed wallets (verified win reaches the prize board), an iPhone 13 landscape touch match over the relay, and disconnect to forfeit. It runs the kibble-pay dev server (`/workspace/kibble-pay/scripts/dev-server.mjs`, in-memory store) unless `KIBBLE=<url>` is set. Screenshots go to `proof/online-*.png` and results to `proof/e2e-online-results.json`.
 
 The GitHub repo (`Nagesy7/meme-kombat`) and the box folder keep the legacy working slug so the Vercel project link and other tooling keep working; the product name is Meme Brawl everywhere.
+
+## Touch controls (phone landscape)
+Left: a floating stick (8-way, never a D-pad). Right: JUMP and LP / HP / LK / HK on an arc. Just left of those: six **one-tap special buttons** (SHOT, OVER, RISE = punch specials; RUSH, SLIDE, SUPER = kick specials). A tap plays the same stick motion plus a light button a keyboard player would type (`src/touchspecials.js`), mirrored for the fighter's facing, through the normal pad, so the sim, CPU, online lockstep (8-bit encode) and replays are unchanged and the rules version stays 3. SUPER needs a full bag meter. Settings: CONTROLLER + SETTINGS has a "TOUCH SPECIAL BUTTONS" switch (saved as `mb.tsp`, default on).

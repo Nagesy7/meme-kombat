@@ -63,8 +63,8 @@ const st = (pg) => pg.evaluate(() => ({ scr: window.__mb.scr, mode: window.__mb.
   await tap(pg, 0, S); await waitScr(pg, 'help'); await pg.evaluate(() => { window.__mb.toast = null; }); await pg.waitForTimeout(300); await pg.screenshot({ path: `${OUT}/controls-glyphs-1280x800.png` }); await tap(pg, 0, E); await waitScr(pg, 'menu'); ok('circle backs out of help', true);
   // remap screen: LP -> cross, persists per family across a reload, reset restores defaults
   await tap(pg, 0, DOWN); await tap(pg, 0, DOWN); s = await st(pg); ok('focus on CONTROLLER + SETTINGS', s.menuI === 7, `menuI=${s.menuI}`);
-  await tap(pg, 0, S); await waitScr(pg, 'pads'); for (let i = 0; i < 3; i++) await tap(pg, 0, DOWN);
-  s = await st(pg); ok('remap screen: LP row focused', s.pad.padsI === 3 && s.pad.padsFam === 'ps', `padsI=${s.pad.padsI} fam=${s.pad.padsFam}`);
+  await tap(pg, 0, S); await waitScr(pg, 'pads'); for (let i = 0; i < 4; i++) await tap(pg, 0, DOWN);
+  s = await st(pg); ok('remap screen: LP row focused', s.pad.padsI === 4 && s.pad.padsFam === 'ps', `padsI=${s.pad.padsI} fam=${s.pad.padsFam}`);
   await tap(pg, 0, S); s = await st(pg); ok('cross starts a remap', s.pad.remap?.a === 'lp'); await pg.screenshot({ path: `${OUT}/remap-waiting-1280x800.png` });
   await tap(pg, 0, S); s = await st(pg); ok('pressing cross binds LP to cross and swaps LK onto square', s.pad.maps.ps.lp === 0 && s.pad.maps.ps.lk === 2 && !s.pad.remap, JSON.stringify(s.pad.maps.ps));
   ok('saved toast', /LP = CROSS \(SAVED FOR PS PADS\)/.test(s.toast), s.toast);
@@ -73,10 +73,10 @@ const st = (pg) => pg.evaluate(() => ({ scr: window.__mb.scr, mode: window.__mb.
   await pg.reload(); await pg.waitForTimeout(700); s = await st(pg); ok('remap persists across a reload (PS family)', s.pad.maps.ps.lp === 0 && s.pad.maps.ps.lk === 2 && s.pad.maps.xbox.lp === 2);
   await pg.evaluate((id) => window.__fp.plug(0, id), PS_ID); await pg.waitForTimeout(200); await tap(pg, 0, S); await waitScr(pg, 'menu');
   for (let i = 0; i < 7; i++) await tap(pg, 0, DOWN); await tap(pg, 0, S); await waitScr(pg, 'pads');
-  for (let i = 0; i < 2; i++) await tap(pg, 0, UP); s = await st(pg); ok('reset row reachable (wraps)', s.pad.padsI === 11, `padsI=${s.pad.padsI}`);
+  for (let i = 0; i < 2; i++) await tap(pg, 0, UP); s = await st(pg); ok('reset row reachable (wraps)', s.pad.padsI === 12, `padsI=${s.pad.padsI}`);
   await tap(pg, 0, S); s = await st(pg); ok('reset to default', s.pad.maps.ps.lp === 2 && s.pad.maps.ps.lk === 0, JSON.stringify(s.pad.maps.ps));
   // vibration toggle persists
-  for (let i = 0; i < 9; i++) await tap(pg, 0, UP); s = await st(pg); ok('vibration row', s.pad.padsI === 2, `padsI=${s.pad.padsI}`);
+  for (let i = 0; i < 10; i++) await tap(pg, 0, UP); s = await st(pg); ok('vibration row', s.pad.padsI === 2, `padsI=${s.pad.padsI}`);
   await tap(pg, 0, S); s = await st(pg); ok('vibration off', s.pad.vibe === false); await tap(pg, 0, S); ok('vibration back on', (await st(pg)).pad.vibe === true);
   await tap(pg, 0, E); await waitScr(pg, 'menu'); ok('circle leaves the settings screen', true);
   // arcade fight by pad

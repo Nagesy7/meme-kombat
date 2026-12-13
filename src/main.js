@@ -15,6 +15,7 @@ import { moveList, drills, kitFor } from './moves.js';
 import { DrillDriver, ComboTracker } from './trainer.js';
 import { OnlineSession, DISCONNECT_MS } from './online.js';
 import { stickDir, clampKnob, mergePad, PointerRoles, PAD_KEYS } from './touchinput.js';
+import { TouchMacro, canUse } from './touchspecials.js';
 const QS = new URLSearchParams(location.search), API = QS.get('kibble') || 'https://kibble-pay.vercel.app';
 
 const cv = document.getElementById('game'), ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
@@ -36,7 +37,7 @@ function refreshFeed(force = false) { const F = G.feed; if (F.state === 'loading
   fetchClips(API).then((clips) => { F.clips = clips; F.rows = feedRows(clips, Date.now()); F.state = 'ok'; F.err = ''; }).catch((e) => { F.state = 'error'; F.err = String(e.message || e); }).finally(() => { F.at = Date.now(); }); }
 
 // ---------------- input ----------------
-const pads = [{}, {}], prevPads = [{}, {}], touchPad = {};
+const pads = [{}, {}], prevPads = [{}, {}], touchPad = {}, tmacro = new TouchMacro();
 const KEY1 = { KeyW: 'u', KeyS: 'd', KeyA: 'l', KeyD: 'r', KeyF: 'lp', KeyG: 'hp', KeyV: 'lk', KeyB: 'hk' };
 const KEY2 = { ArrowUp: 'u', ArrowDown: 'd', ArrowLeft: 'l', ArrowRight: 'r', KeyK: 'lp', KeyL: 'hp', Comma: 'lk', Period: 'hk' };
 const held = new Set(), tapped = new Set(), touchTap = {};
@@ -53,9 +54,10 @@ function readPads() {
   for (let i = 0; i < 2; i++) { prevPads[i] = pads[i]; pads[i] = {}; }
   for (const c of new Set([...held, ...tapped])) { if (KEY1[c]) pads[0][KEY1[c]] = 1; if (KEY2[c]) pads[two ? 1 : 0][KEY2[c]] = 1; }
   for (const k in touchPad) if (touchPad[k] || touchTap[k]) pads[0][k] = 1;
+  if (G.scr !== 'fight' || G.paused || !G.match) tmacro.cancel(); else tmacro.apply(pads[0]); // one-tap specials: this tick's macro frame (touch only, keyboard-format bits)
   pollGamepads(two);
   tapped.clear(); for (const k in touchTap) touchTap[k] = 0;
-  touch.classList.toggle('fight', G.scr === 'fight'); touch.classList.toggle('hide', G.scr === 'movelist'); // move list: full-screen reading, canvas buttons only
+  touch.classList.toggle('sp', G.tsp && G.mode !== 'replay'); touch.classList.toggle('fight', G.scr === 'fight'); touch.classList.toggle('hide', G.scr === 'movelist'); // move list: full-screen reading, canvas buttons only
   // the wide floating-stick zone only exists in fights (menus keep canvas taps)
 }
 const edge = (i, k) => pads[i][k] && !prevPads[i][k];
@@ -64,7 +66,7 @@ const edge = (i, k) => pads[i][k] && !prevPads[i][k];
 // Polled once per sim frame inside readPads(): pads only add the same {u,d,l,r,lp,hp,lk,hk} bits keyboard and touch use,
 // so local, CPU, online lockstep and replays see identical input (no sim state, no encoding change, no rules bump).
 const PM = new PadManager(), PP = [new PadPlayer(), new PadPlayer()], padMaps = {};
-G.padActive = false; G.vibe = lsGet('mb.vibe', true) !== false; G.padsI = 0; G.remap = null; G.padsFam = 'ps'; G.pauseI = 0;
+G.padActive = false; G.vibe = lsGet('mb.vibe', true) !== false; G.tsp = lsGet('mb.tsp', true) !== false; G.padsI = 0; G.remap = null; G.padsFam = 'ps'; G.pauseI = 0;
 const padMap = (fam) => (padMaps[fam] ||= loadMap(LS(), fam));
 function LS() { try { return localStorage; } catch { return null; } }
 function markPad(on) { if (G.padActive === on) return; G.padActive = on; document.body.classList.toggle('padactive', on); }
@@ -190,6 +192,17 @@ zone.addEventListener('pointerdown', (e) => { e.preventDefault(); if (stk) retur
   stk = { id: e.pointerId, ox, oy, R }; roles.claim(e.pointerId, 'stick'); try { zone.setPointerCapture(e.pointerId); } catch {} stick.classList.add('on'); stickMove(e); });
 for (const b of document.querySelectorAll('#btns button')) { const k = b.dataset.k;
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlock(); roles.claim(e.pointerId, k); try { b.setPointerCapture(e.pointerId); } catch {} syncTouch(); if (k === 'lk' && G.scr !== 'fight' && G.scr !== 'select') menuKey('back'); }); }
+// One-tap specials (touch): a tap plays the stick motion + light button through the normal pad (src/touchspecials.js). The facing is read
+// when the tap lands, so the motion is mirrored correctly on either side; SUPER only fires with a full bag meter.
+const spBtns = [...document.querySelectorAll('#sp button')], spSuper = document.getElementById('spSuper');
+const mySide = () => (G.mode === 'online' ? (G.net?.s?.side ?? 0) : 0), myFighter = () => G.match?.f?.[mySide()];
+for (const b of spBtns) b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlock(); const f = myFighter(), id = b.dataset.sp;
+  if (G.scr !== 'fight' || G.paused || !f || G.mode === 'replay') return;
+  if (!canUse(id, f.meter)) { toast('SUPER NEEDS A FULL BAG METER', 60); return; }
+  tmacro.start(id, f.face); if (G.vibe && navigator.vibrate) try { navigator.vibrate(8); } catch {} });
+function syncSpUi() { const f = G.scr === 'fight' ? myFighter() : null, full = !!f && f.meter >= 100;
+  if (spSuper.classList.contains('ready') !== full) { spSuper.classList.toggle('ready', full); spSuper.classList.toggle('wait', !full); }
+  for (const b of spBtns) { const on = tmacro.active && tmacro.id === b.dataset.sp; if (b.classList.contains('on') !== on) b.classList.toggle('on', on); } }
 // moves/ends are matched by pointerId on window, so a finger sliding off its control keeps (stick) or ends (button) only itself
 addEventListener('pointermove', (e) => { if (stk && e.pointerId === stk.id) stickMove(e); });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { const r = roles.release(e.pointerId); if (r === 'stick' && stk?.id === e.pointerId) stickEnd(); else if (r) syncTouch(); });
@@ -199,11 +212,12 @@ window.__mbPad = () => ({ ...pads[0] });
 const ARC = { lp: 0, hp: 33, lk: 66, hk: 99 }, STEP = 33;
 function layoutPad() { const box = document.getElementById('btns'), J = document.getElementById('jump').offsetWidth, B = box.querySelector('[data-k=lp]').offsetWidth, R = Math.max(J / 2 + B / 2 + 12, (B + 8) / (2 * Math.sin((STEP * Math.PI) / 360))); // never overlapping, >= 8px gaps
   for (const [k, deg] of Object.entries(ARC)) { const a = (deg * Math.PI) / 180, el = box.querySelector(`[data-k=${k}]`); el.style.right = J / 2 + R * Math.cos(a) - B / 2 + 'px'; el.style.bottom = J / 2 + R * Math.sin(a) - B / 2 + 'px'; }
-  box.style.width = J / 2 + R + B / 2 + 'px'; box.style.height = J / 2 + R + B / 2 + 'px'; }
+  box.style.width = J / 2 + R + B / 2 + 'px'; box.style.height = J / 2 + R + B / 2 + 'px';
+  document.getElementById('sp').style.setProperty('--spr', 'calc(env(safe-area-inset-right) + ' + (14 + (J / 2 + R + B / 2) + 10) + 'px)'); }
 layoutPad(); addEventListener('resize', layoutPad); document.fonts?.ready.then(layoutPad);
 // Controls fade (28% opacity) while a fighter stands behind them (e.g. an opponent at the right wall), so they never hide
 // the action. Visual only: hit areas, sizes and positions don't change, so every control stays where the thumb expects it.
-const CTRLS = [stick, ...document.querySelectorAll('#btns button')];
+const CTRLS = [stick, ...document.querySelectorAll('#btns button, #sp button')];
 function dimControls() { const on = G.scr === 'fight' && TOUCH() && G.match, r = on ? cv.getBoundingClientRect() : null, s = on ? r.width / W : 0;
   const boxes = on ? G.match.f.map((f) => ({ x0: r.left + (f.x - 30) * s, x1: r.left + (f.x + 30) * s, y1: r.top + (GY - f.y) * s, y0: r.top + (GY - f.y - 116) * s })) : [];
   for (const el of CTRLS) { const b = el.getBoundingClientRect(), hit = boxes.some((f) => b.left < f.x1 && b.right > f.x0 && b.top < f.y1 && b.bottom > f.y0); if (el.classList.contains('under') !== hit) el.classList.toggle('under', hit); } }
@@ -518,7 +532,7 @@ function drawEnd(title, sub, col) { ctx.fillStyle = '#120a1e'; ctx.fillRect(0, 0
 // ---------------- CONTROLLER + SETTINGS ----------------
 // Rows: settings (sound, effects, vibration), the 8 remappable actions for the shown glyph family, reset, back.
 const FAMS = ['ps', 'xbox', 'generic'], FAM_TAB = { ps: 'PS', xbox: 'XBOX', generic: 'GENERIC' };
-const padsRows = () => [{ id: 'sound' }, { id: 'fx' }, { id: 'vibe' }, ...PAD_ACTIONS.map((a) => ({ id: 'map', a })), { id: 'reset' }, { id: 'back' }];
+const padsRows = () => [{ id: 'sound' }, { id: 'fx' }, { id: 'vibe' }, { id: 'tsp' }, ...PAD_ACTIONS.map((a) => ({ id: 'map', a })), { id: 'reset' }, { id: 'back' }];
 function padsKey(k) {
   const R = padsRows(), n = R.length, row = R[G.padsI];
   if (G.remap) { if (k === 'back') { G.remap = null; toast('REMAP CANCELLED', 90); } return; }
@@ -528,6 +542,7 @@ function padsKey(k) {
   if (row.id === 'sound') { unlock(); cycleVolume(); syncMuteBtn(); }
   else if (row.id === 'fx') { G.fxPref = FX_PREFS[(FX_PREFS.indexOf(G.fxPref) + (dir > 0 ? 1 : FX_PREFS.length - 1)) % FX_PREFS.length]; lsSet('mb.fx', G.fxPref); }
   else if (row.id === 'vibe') { G.vibe = !G.vibe; lsSet('mb.vibe', G.vibe); if (G.vibe) padRumble({ type: 'hit' }); }
+  else if (row.id === 'tsp') { G.tsp = !G.tsp; lsSet('mb.tsp', G.tsp); if (!G.tsp) tmacro.cancel(); }
   else if (row.id === 'map') { if (k !== 'ok') { G.padsFam = FAMS[(FAMS.indexOf(G.padsFam) + FAMS.length + dir) % FAMS.length]; sfx('select'); return; }
     if (!PM.count()) { toast('CONNECT A CONTROLLER TO REMAP (PRESS ANY BUTTON ON IT)', 150); return; }
     G.remap = { a: row.a, fam: G.padsFam, t0: G.t }; sfx('confirm'); return; }
@@ -547,13 +562,14 @@ function drawPads() {
   row(0, 20, 98, 280, 'SOUND', isMuted() ? 'MUTED' : `${Math.round(getVolume() * 100)}%`);
   row(1, 20, 126, 280, 'EFFECTS', G.fxPref === 'auto' ? `AUTO (${FX() === 'full' ? 'FULL' : 'LOW'})` : G.fxPref.toUpperCase());
   row(2, 20, 154, 280, 'VIBRATION (PAD RUMBLE + PHONE)', G.vibe ? 'ON' : 'OFF', G.vibe ? '#3ec46a' : '#ff5a5a');
-  row(R.length - 2, 20, 196, 280, `RESET ${FAM_TAB[fam]} BUTTONS TO DEFAULT`, null);
-  row(R.length - 1, 20, 224, 280, 'BACK', null);
-  text('Move: D-pad or left stick (8-way).', 24, 258, 7, '#9ab0d4', 'left', SMALL, null);
-  text('OPTIONS / MENU pauses a fight.', 24, 272, 7, '#9ab0d4', 'left', SMALL, null);
+  row(3, 20, 182, 280, 'TOUCH SPECIAL BUTTONS (SHOT, RUSH...)', G.tsp ? 'ON' : 'OFF', G.tsp ? '#3ec46a' : '#ff5a5a');
+  row(R.length - 2, 20, 210, 280, `RESET ${FAM_TAB[fam]} BUTTONS TO DEFAULT`, null);
+  row(R.length - 1, 20, 238, 280, 'BACK', null);
+  text('Move: D-pad or left stick (8-way).', 24, 270, 7, '#9ab0d4', 'left', SMALL, null);
+  text('OPTIONS / MENU pauses a fight.', 24, 284, 7, '#9ab0d4', 'left', SMALL, null);
   // right column: mapping for the shown family
   const tabs = FAMS.map((f, i) => { const x = 330 + i * 96; panel(x, 34, 90, 18, f === fam ? '#3a2060' : '#121a36', f === fam ? '#ffd25a' : '#4a4f8c'); text(FAM_TAB[f], x + 45, 43, 7, f === fam ? '#ffd25a' : '#9ab0d4', 'center', SMALL, null); btn(x, 34, 90, 18, () => { G.padsFam = f; }); return f; }); void tabs;
-  PAD_ACTIONS.forEach((a, j) => { const i = 3 + j, y = 60 + j * 27, x = 330, w = 286;
+  PAD_ACTIONS.forEach((a, j) => { const i = 4 + j, y = 60 + j * 27, x = 330, w = 286;
     row(i, x, y, w, ACTION_NAME[a], null); if (G.remap?.a === a) text('PRESS A BUTTON...', x + w - 8, y + 11, 7, '#ff5aa8', 'right', SMALL, null); else drawGlyph(fam, m[a], x + w - 22, y + 11, 7); });
   text(G.remap ? 'Press the new button on the controller. OPTIONS / MENU cancels.' : 'Select an action, then press the button you want. Left/right: glyph set.', 330 + 143, 284, 6, G.remap ? '#ff5aa8' : '#9ab0d4', 'center', SMALL, null);
   text('Saved on this device, separately for PS, Xbox and other pads.', 330 + 143, 296, 6, '#6a7aa4', 'center', SMALL, null);
@@ -569,7 +585,7 @@ function drawControllerTable(y0) {
 }
 function drawHelp() {
   ctx.fillStyle = '#120a1e'; ctx.fillRect(0, 0, W, H); text('HOW TO PLAY', 320, 22, 14, '#ffd25a');
-  const L = ['P1 KEYS: WASD move/jump/crouch   F light punch  G heavy punch   V light kick  B heavy kick', 'P2 KEYS: arrows   K LP   L HP   , LK   . HK     (1P can use either set)', 'HOLD BACK to block. Crouch-block lows; stand-block jump attacks.', 'THROW: forward + HP when close (unblockable)', 'SPECIALS (facing right): D,DF,F+P shot  B,F+K rush  D,D+P launcher  D,D+K low slide  D,DB,B+P overhead', 'SUPER: full BAG METER, then D,DF,F+K.   STRINGS: tap normals in rhythm (each fighter has 2)', 'CANCELS: light normals, crouch HP and string hits cancel into specials. MOVE LIST: I key / pause', 'COMBO TRAINER (menu): dummy, input display, step checkmarks. No KIBBLE.', 'Best of 3 rounds, 99 sec. Win the match, then PUNCHLINE TIME:', '   D, D + HK within 3 sec for a RUG PULL finisher (cartoon, no gore)', 'TOUCH: stick (left) + JUMP and LP HP LK HK (right). Menus: LP = OK, LK = back, HK = skin', 'P = pause, M = mute, Esc = back'];
+  const L = ['P1 KEYS: WASD move/jump/crouch   F light punch  G heavy punch   V light kick  B heavy kick', 'P2 KEYS: arrows   K LP   L HP   , LK   . HK     (1P can use either set)', 'HOLD BACK to block. Crouch-block lows; stand-block jump attacks.', 'THROW: forward + HP when close (unblockable)', 'SPECIALS (facing right): D,DF,F+P shot  B,F+K rush  D,D+P launcher  D,D+K low slide  D,DB,B+P overhead', 'SUPER: full BAG METER, then D,DF,F+K.   STRINGS: tap normals in rhythm (each fighter has 2)', 'CANCELS: light normals, crouch HP and string hits cancel into specials. MOVE LIST: I key / pause', 'COMBO TRAINER (menu): dummy, input display, step checkmarks. No KIBBLE.', 'Best of 3 rounds, 99 sec. Win the match, then PUNCHLINE TIME:', '   D, D + HK within 3 sec for a RUG PULL finisher (cartoon, no gore)', 'TOUCH: stick (left) + JUMP and LP HP LK HK (right). One-tap SHOT RUSH OVER RISE SLIDE SUPER buttons. Menus: LP = OK, LK = back, HK = skin', 'P = pause, M = mute, Esc = back'];
   L.forEach((s, i) => text(s, 30, 44 + i * 16, 8, '#fff6e0', 'left', SMALL, null)); drawControllerTable(44 + L.length * 16 + 4); btn(0, 0, W, H, () => go('menu'));
 }
 // ---------------- move list + combo trainer ----------------
@@ -842,7 +858,7 @@ let acc = 0, last = performance.now();
 export function snapMs(ms) { const k = Math.round(ms / (1000 / 60)); return k >= 1 && Math.abs(ms - k * 1000 / 60) < 2 ? k * 1000 / 60 : ms; }
 function frame(now) { if (FXM.frame(now - last, G.scr === 'fight' && !G.paused && G.fxPref === 'auto' && !document.hidden)) toast('REDUCED EFFECTS ON (LOW FRAME RATE)', 150);
   acc += snapMs(Math.min(100, now - last)); last = now; let n = 0; while (acc >= 1000 / 60 - 1e-3 && n < 5) { update(); acc = Math.max(0, acc - 1000 / 60); n++; if (G.shake > 0) { G.shake *= 0.85; if (G.shake < 0.5) G.shake = 0; } }
-  (window.__stepHist ||= {})[n] = (window.__stepHist[n] || 0) + 1; /* jitter probe */ { const r0 = performance.now(); render(); const P = (window.__perf ||= { n: 0, ms: 0, max: 0 }); const d = performance.now() - r0; P.n++; P.ms += d; if (d > P.max) P.max = d; } dimControls(); syncVaultLink(); requestAnimationFrame(frame); }
+  (window.__stepHist ||= {})[n] = (window.__stepHist[n] || 0) + 1; /* jitter probe */ { const r0 = performance.now(); render(); const P = (window.__perf ||= { n: 0, ms: 0, max: 0 }); const d = performance.now() - r0; P.n++; P.ms += d; if (d > P.max) P.max = d; } dimControls(); syncSpUi(); syncVaultLink(); requestAnimationFrame(frame); }
 document.fonts?.load(`16px ${FONT}`).finally(() => requestAnimationFrame(frame));
 if (!document.fonts) requestAnimationFrame(frame);
 const kp = new URLSearchParams(location.search).get('kibble'); if (QS.get('clip')) startClip(QS.get('clip')); else if (QS.get('room')) { G.joinCode = QS.get('room').toUpperCase(); G.onKind = 'join'; G.onRanked = false; G.mode = 'online'; G.scr = 'select'; }
