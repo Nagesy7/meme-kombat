@@ -15,7 +15,7 @@ import { moveList, drills, kitFor } from './moves.js';
 import { DrillDriver, ComboTracker } from './trainer.js';
 import { OnlineSession, DISCONNECT_MS } from './online.js';
 import { stickDir, clampKnob, mergePad, PointerRoles, PAD_KEYS } from './touchinput.js';
-import { TouchMacro, canUse } from './touchspecials.js';
+import { TouchMacro, canUse, scaleCap, SP_CLEAR, slotButton, BUTTON_TONE } from './touchspecials.js';
 const QS = new URLSearchParams(location.search), API = QS.get('kibble') || 'https://kibble-pay.vercel.app';
 
 const cv = document.getElementById('game'), ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
@@ -57,7 +57,7 @@ function readPads() {
   if (G.scr !== 'fight' || G.paused || !G.match) tmacro.cancel(); else tmacro.apply(pads[0]); // one-tap specials: this tick's macro frame (touch only, keyboard-format bits)
   pollGamepads(two);
   tapped.clear(); for (const k in touchTap) touchTap[k] = 0;
-  touch.classList.toggle('sp', G.tsp && G.mode !== 'replay'); touch.classList.toggle('fight', G.scr === 'fight'); touch.classList.toggle('hide', G.scr === 'movelist'); // move list: full-screen reading, canvas buttons only
+  touch.classList.toggle('title', G.scr === 'title'); touch.classList.toggle('sp', G.tsp && G.mode !== 'replay'); touch.classList.toggle('fight', G.scr === 'fight'); touch.classList.toggle('hide', G.scr === 'movelist'); // move list: full-screen reading, canvas buttons only
   // the wide floating-stick zone only exists in fights (menus keep canvas taps)
 }
 const edge = (i, k) => pads[i][k] && !prevPads[i][k];
@@ -172,7 +172,8 @@ function fitPill() {
 setInterval(fitPill, 400);
 // Fight HUD vs the wallet pill + home button (kibble-pay #inu-wallet, top right): on a landscape phone they covered the P2 portrait and name.
 // Hide them while a fight is on screen; they come back on every other screen, so the wallet stays reachable from the menu.
-setInterval(() => { const on = G.scr === 'fight'; if (document.body.classList.contains('fight-hud') !== on) document.body.classList.toggle('fight-hud', on); }, 150); addEventListener('resize', () => setTimeout(fitPill, 200));
+setInterval(() => { const on = G.scr === 'fight'; if (document.body.classList.contains('fight-hud') !== on) document.body.classList.toggle('fight-hud', on);
+  const l = document.getElementById('inu-legal'), sp = document.getElementById('sp'); if (l) { const hide = !!sp && on && TOUCH() && G.tsp && l.getBoundingClientRect().right > sp.getBoundingClientRect().left - 4; if (hide !== (l.style.visibility === 'hidden')) l.style.visibility = hide ? 'hidden' : ''; } }, 150); // legal footer steps aside only where it would sit under the special row addEventListener('resize', () => setTimeout(fitPill, 200));
 const zone = document.getElementById('stickzone'), stick = document.getElementById('stick'), knob = document.getElementById('knob');
 const roles = new PointerRoles(); let stk = null, stickDirs = { u: 0, d: 0, l: 0, r: 0 };
 function syncTouch() {
@@ -213,7 +214,8 @@ const ARC = { lp: 0, hp: 33, lk: 66, hk: 99 }, STEP = 33;
 function layoutPad() { const box = document.getElementById('btns'), J = document.getElementById('jump').offsetWidth, B = box.querySelector('[data-k=lp]').offsetWidth, R = Math.max(J / 2 + B / 2 + 12, (B + 8) / (2 * Math.sin((STEP * Math.PI) / 360))); // never overlapping, >= 8px gaps
   for (const [k, deg] of Object.entries(ARC)) { const a = (deg * Math.PI) / 180, el = box.querySelector(`[data-k=${k}]`); el.style.right = J / 2 + R * Math.cos(a) - B / 2 + 'px'; el.style.bottom = J / 2 + R * Math.sin(a) - B / 2 + 'px'; }
   box.style.width = J / 2 + R + B / 2 + 'px'; box.style.height = J / 2 + R + B / 2 + 'px';
-  document.getElementById('sp').style.setProperty('--spr', 'calc(env(safe-area-inset-right) + ' + (14 + (J / 2 + R + B / 2) + 10) + 'px)'); }
+  const spEl = document.getElementById('sp'); spEl.style.setProperty('--spr', 'calc(env(safe-area-inset-right) + ' + (14 + (J / 2 + R + B / 2) + SP_CLEAR) + 'px)');
+  const rr = spEl.getBoundingClientRect(); zone.style.width = rr.width ? Math.max(96, Math.min(innerWidth * 0.44, rr.left - 6)) + 'px' : ''; } // the floating-stick zone ends before the special row
 layoutPad(); addEventListener('resize', layoutPad); document.fonts?.ready.then(layoutPad);
 // Controls fade (28% opacity) while a fighter stands behind them (e.g. an opponent at the right wall), so they never hide
 // the action. Visual only: hit areas, sizes and positions don't change, so every control stays where the thumb expects it.
@@ -411,7 +413,7 @@ function drawTitle() {
   const b = Math.sin(G.t / 20) * 3; text('MEME', 320, 70 + b, 44, '#ffd25a'); text('BRAWL', 320, 120 + b, 44, '#ff5a5a'); text('BAG  BRAWLERS  OF  THE  KIBBLE  VERSE', 320, 158, 8, '#fff6e0');
   ROSTER.forEach((c, i) => drawSprite(c, Math.floor(G.t / 24 + i) % 2 ? 'idle' : 'idle2', 'base', 40 + i * 62, 306, 1.4, i < 5 ? 1 : -1));
   if (Math.floor(G.t / 30) % 2) text('PRESS START / TAP', 320, 330, 12, '#fff6e0');
-  text('Parody homage. Not affiliated with any token or game.', 320, 352, 6, '#9ab0d4', 'center', SMALL, null);
+  text('Parody homage. Not affiliated with any token or game.', 320, 352, TOUCH() ? 7 : 6, '#9ab0d4', 'center', SMALL, null);
 }
 // Menu layout keeps clear of the phone touch controls (stick bottom-left, buttons bottom-right), the wallet pill (bottom centre)
 // and the DOM pause/sound buttons (top right): measured at 667x375, 750x342 and 844x390 in canvas units.
@@ -461,7 +463,7 @@ function drawBadges(x, y) {
 function drawSelect() {
   ctx.drawImage(stageCanvas('canyon'), 0, 0); ctx.fillStyle = 'rgba(6,4,20,.7)'; ctx.fillRect(0, 0, W, H);
   text(G.mode === 'versus' ? 'VERSUS: CHOOSE YOUR BAG' : G.mode === 'online' ? 'ONLINE: CHOOSE YOUR BAG' : G.mode === 'ranked' ? 'PRACTICE: CHOOSE YOUR BAG' : G.mode === 'trainer' ? 'TRAINER: CHOOSE YOUR BAG' : 'ARCADE: CHOOSE YOUR BAG', 320, 20, 12, '#ffd25a');
-  const tw = 70, th = 62, x0 = 320 - (COLS * (tw + 6)) / 2 + 3, y0 = 38;
+  const tw = 70, th = 62, x0 = 320 - (COLS * (tw + 6)) / 2 + 3, y0 = TOUCH() ? 50 : 38; // phones: grid starts below the wallet pill
   ROSTER.forEach((c, i) => { const x = x0 + (i % COLS) * (tw + 6), y = y0 + Math.floor(i / COLS) * (th + 6); const on0 = G.sel[0] === i, on1 = G.mode === 'versus' && G.sel[1] === i;
     panel(x, y, tw, th, '#1c2046', on0 && on1 ? '#ff5aa8' : on0 ? '#3ec46a' : on1 ? '#3a7ac8' : '#4a4f8c'); portrait(c, x + 2, y + 2, 2.2, 'base');
     ctx.fillStyle = 'rgba(18,10,30,.8)'; ctx.fillRect(x, y + th - 12, tw, 12); text(c.name.split(' ')[0].toUpperCase(), x + tw / 2, y + th - 6, 6, '#fff6e0', 'center', FONT, null);
@@ -475,7 +477,11 @@ function drawSelect() {
     moveList(c).filter((r) => r.group === 'SPECIALS' || r.group === 'SUPER').forEach((r, j) => text(`${r.group === 'SUPER' ? 'SUPER ' : ''}${inputStr(r.input)}  ${r.name}${r.isNew ? ' (new)' : ''}`, tx, 240 + j * 10, 6, r.group === 'SUPER' ? '#ff5aa8' : r.isNew ? '#7ad3f0' : '#fff6e0', al, SMALL, null)); // generated from the move data
     text(`SKIN: ${SKINS[skin]}  (HK to cycle; ${G.owned.length} owned)`, tx, 304, 6, '#3fb6a8', al, SMALL, null);
     if (G.ready[p]) text('READY!', x, 180, 12, '#3ec46a'); };
-  show(0, 60, 1); if (G.mode === 'versus') show(1, 580, -1);
+  const T = TOUCH(); show(0, T ? 124 : 60, 1); if (G.mode === 'versus') show(1, 580, -1);
+  else if (T) { // phone landscape: the info card (canvas 514,56 122x120) sits right of the grid, below the wallet pill, clear of the face buttons (bottom-right) and the stick (bottom-left)
+    const mode = G.mode === 'online' ? ['ONLINE 1V1', 'LOCK IN TO MATCH'] : G.mode === 'ranked' ? ['PRACTICE', 'ELO ' + K.profile().rating] : G.mode === 'trainer' ? ['COMBO TRAINER', 'NO KIBBLE'] : ['LADDER:', '6 RIVALS + BOSS'];
+    panel(514, 56, 122, 120, '#121a36', '#4a4f8c'); text(mode[0], 575, 68, 7, '#ffd25a'); text(mode[1], 575, 79, 7, '#ffd25a');
+    [['TAP A FIGHTER,', '#fff6e0'], ['TAP AGAIN OR LP', '#fff6e0'], ['TO LOCK IN', '#fff6e0'], ['HK = NEXT SKIN', '#fff6e0'], [G.holder ? 'HOLDER: ALT' : 'HOLD 1000 KIBBLE', '#3fb6a8'], [G.holder ? 'COSTUMES OPEN' : 'FOR ALT COSTUMES', '#3fb6a8'], ['COSMETIC ONLY', '#9ab0d4']].forEach(([t, c], j) => text(t, 575, 96 + j * 11 + (j > 3 ? 3 : 0), 6, c, 'center', SMALL, null)); }
   else { panel(400, 190, 220, 120, '#121a36', '#4a4f8c'); text(G.mode === 'online' ? 'ONLINE 1V1: LOCK IN TO MATCH' : G.mode === 'ranked' ? `PRACTICE ELO ${K.profile().rating}` : G.mode === 'trainer' ? 'COMBO TRAINER: NO KIBBLE' : 'LADDER: 6 RIVALS + BOSS', 510, 206, 8, '#ffd25a'); text('Keys: WASD move, F/G punch', 510, 228, 7, '#fff6e0', 'center', SMALL, null); text('V/B kick (or arrows + K L , .)', 510, 242, 7, '#fff6e0', 'center', SMALL, null); text('LP/Enter to lock in', 510, 262, 7, '#fff6e0', 'center', SMALL, null); text(G.holder ? 'HOLDER: alt costumes unlocked' : 'Hold 1000 KIBBLE: alt costumes', 510, 282, 7, '#3fb6a8', 'center', SMALL, null); text('cosmetic only, no stat boosts', 510, 296, 6, '#9ab0d4', 'center', SMALL, null); }
   backBtn(() => go('menu'), 120, 6);
   panel(8, 6, 96, 20, '#3a2060', '#ffd25a'); text('MOVE LIST', 56, 16.5, 7, '#ffd25a'); btn(4, 2, 104, 28, () => openMoveList(ROSTER[G.sel[0]].id, 'select')); text('I', 112, 16, 6, '#9ab0d4', 'left', SMALL, null);
@@ -542,7 +548,7 @@ function padsKey(k) {
   if (row.id === 'sound') { unlock(); cycleVolume(); syncMuteBtn(); }
   else if (row.id === 'fx') { G.fxPref = FX_PREFS[(FX_PREFS.indexOf(G.fxPref) + (dir > 0 ? 1 : FX_PREFS.length - 1)) % FX_PREFS.length]; lsSet('mb.fx', G.fxPref); }
   else if (row.id === 'vibe') { G.vibe = !G.vibe; lsSet('mb.vibe', G.vibe); if (G.vibe) padRumble({ type: 'hit' }); }
-  else if (row.id === 'tsp') { G.tsp = !G.tsp; lsSet('mb.tsp', G.tsp); if (!G.tsp) tmacro.cancel(); }
+  else if (row.id === 'tsp') { G.tsp = !G.tsp; lsSet('mb.tsp', G.tsp); if (!G.tsp) tmacro.cancel(); fit(); layoutPad(); }
   else if (row.id === 'map') { if (k !== 'ok') { G.padsFam = FAMS[(FAMS.indexOf(G.padsFam) + FAMS.length + dir) % FAMS.length]; sfx('select'); return; }
     if (!PM.count()) { toast('CONNECT A CONTROLLER TO REMAP (PRESS ANY BUTTON ON IT)', 150); return; }
     G.remap = { a: row.a, fam: G.padsFam, t0: G.t }; sfx('confirm'); return; }
@@ -585,7 +591,7 @@ function drawControllerTable(y0) {
 }
 function drawHelp() {
   ctx.fillStyle = '#120a1e'; ctx.fillRect(0, 0, W, H); text('HOW TO PLAY', 320, 22, 14, '#ffd25a');
-  const L = ['P1 KEYS: WASD move/jump/crouch   F light punch  G heavy punch   V light kick  B heavy kick', 'P2 KEYS: arrows   K LP   L HP   , LK   . HK     (1P can use either set)', 'HOLD BACK to block. Crouch-block lows; stand-block jump attacks.', 'THROW: forward + HP when close (unblockable)', 'SPECIALS (facing right): D,DF,F+P shot  B,F+K rush  D,D+P launcher  D,D+K low slide  D,DB,B+P overhead', 'SUPER: full BAG METER, then D,DF,F+K.   STRINGS: tap normals in rhythm (each fighter has 2)', 'CANCELS: light normals, crouch HP and string hits cancel into specials. MOVE LIST: I key / pause', 'COMBO TRAINER (menu): dummy, input display, step checkmarks. No KIBBLE.', 'Best of 3 rounds, 99 sec. Win the match, then PUNCHLINE TIME:', '   D, D + HK within 3 sec for a RUG PULL finisher (cartoon, no gore)', 'TOUCH: stick (left) + JUMP and LP HP LK HK (right). One-tap SHOT RUSH OVER RISE SLIDE SUPER buttons. Menus: LP = OK, LK = back, HK = skin', 'P = pause, M = mute, Esc = back'];
+  const L = ['P1 KEYS: WASD move/jump/crouch   F light punch  G heavy punch   V light kick  B heavy kick', 'P2 KEYS: arrows   K LP   L HP   , LK   . HK     (1P can use either set)', 'HOLD BACK to block. Crouch-block lows; stand-block jump attacks.', 'THROW: forward + HP when close (unblockable)', 'SPECIALS (facing right): D,DF,F+P shot  B,F+K rush  D,D+P launcher  D,D+K low slide  D,DB,B+P overhead', 'SUPER: full BAG METER, then D,DF,F+K.   STRINGS: tap normals in rhythm (each fighter has 2)', 'CANCELS: light normals, crouch HP and string hits cancel into specials. MOVE LIST: I key / pause', 'COMBO TRAINER (menu): dummy, input display, step checkmarks. No KIBBLE.', 'Best of 3 rounds, 99 sec. Win the match, then PUNCHLINE TIME:', '   D, D + HK within 3 sec for a RUG PULL finisher (cartoon, no gore)', 'TOUCH: stick + JUMP, LP HP LK HK. Tap SHOT RUSH OVER RISE SLIDE SUPER for specials.', 'P = pause, M = mute, Esc = back'];
   L.forEach((s, i) => text(s, 30, 44 + i * 16, 8, '#fff6e0', 'left', SMALL, null)); drawControllerTable(44 + L.length * 16 + 4); btn(0, 0, W, H, () => go('menu'));
 }
 // ---------------- move list + combo trainer ----------------
@@ -614,14 +620,15 @@ function drawMoveList() {
   ctx.drawImage(stageCanvas(c.stage), 0, 0); ctx.fillStyle = 'rgba(6,4,20,.88)'; ctx.fillRect(0, 0, W, H);
   panel(8, 6, 39, 34, '#1c2046', '#4a4f8c'); portrait(c, 8, 6, 1.3, 'base');
   text(c.name.toUpperCase(), 56, 16, 12, '#ffd25a', 'left'); text(`MOVE LIST  ·  ${k.style.toUpperCase()}  ·  ${ML.i + 1}/${ROSTER.length}  ·  inputs shown facing right`, 56, 33, 7, '#9ab0d4', 'left', SMALL, null);
-  const y0 = 45, rh = 25;
+  const y0 = 45, rh = 25; G.mlTap = [];
   rows.forEach((r, j) => { const y = y0 + j * rh, [tag, col] = GROUP_TAG[r.group];
     ctx.fillStyle = j % 2 ? 'rgba(255,255,255,.04)' : 'rgba(255,255,255,.09)'; ctx.fillRect(6, y, 628, rh - 2);
     ctx.fillStyle = col; ctx.fillRect(8, y + 4, 56, 14); text(tag, 36, y + 11.5, 6, '#fff', 'center', FONT, null);
     text(r.name.toUpperCase(), 72, y + 8, 8, r.group === 'SUPER' ? '#ff5aa8' : '#fff6e0', 'left'); ctx.font = `8px ${FONT}`; const nw = ctx.measureText(r.name.toUpperCase()).width;
     if (r.isNew) { ctx.fillStyle = '#c8282e'; ctx.fillRect(76 + nw, y + 2, 24, 11); text('NEW', 88 + nw, y + 8, 6, '#fff', 'center', FONT, null); }
     text(r.note, 72, y + 18, 7, '#9ab0d4', 'left', SMALL, null);
-    if (r.group !== 'CANCELS') { drawTokens(r.input, 352, y + 11, 14);
+    if (r.group !== 'CANCELS') { const tw = drawTokens(r.input, 352, y + 11, 14), sb = TOUCH() && G.tsp ? slotButton(r.slot) : null;
+      if (sb) { const cx = 352 + tw + 8, cw = 40; text('or tap', cx, y + 11, 6, '#9ab0d4', 'left', SMALL, null); ctx.fillStyle = BUTTON_TONE[sb.id]; ctx.fillRect(cx + 28, y + 4, cw, 14); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(cx + 28, y + 4, cw, 1); text(sb.label, cx + 28 + cw / 2, y + 11.5, 6, '#fff', 'center', FONT, null); (G.mlTap ||= []).push(sb.label); }
       text(r.dmg != null ? `${r.dmg} DMG` : '', 630, y + 8, 7, '#ffd25a', 'right', FONT, null);
       text(r.hits ? `${r.hits} hits` : r.startup != null ? `${r.startup}f startup` : '', 630, y + 18, 7, '#9ab0d4', 'right', SMALL, null); }
     else drawTokens(['LP', 'xx', ...r.input.filter((t) => t !== 'xx')], 352, y + 8, 12); });
@@ -669,7 +676,8 @@ function trainerHud(m) {
     if (done) { ctx.strokeStyle = '#3ec46a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + w - 6, 31); ctx.lineTo(x + w - 2, 35); ctx.lineTo(x + w + 5, 26); ctx.stroke(); }
     if (j < n - 1) text(d.steps[j + 1].move === 'super' || d.steps[j + 1].motion ? 'xx' : '>', x + w + 8, 44, 6, '#9ab0d4', 'center', FONT, null); x += w + 16; });
   const msg = tr.done ? [`COMBO COMPLETE!  ${tr.hits} HITS  ${tr.dmg} DMG`, '#3ec46a'] : T.demo ? ['WATCH: SHOW ME demo', '#7ad3f0'] : tr.dropped ? ['DROPPED: TRY AGAIN', '#ff7a4a'] : tr.prog ? [`STEP ${tr.prog}/${n}  ${tr.hits} HITS  ${tr.dmg} DMG`, '#ffd25a'] : [d.superMeter ? 'BAG METER KEPT FULL FOR THIS DRILL' : 'DO THE INPUTS ON THE DUMMY', '#fff6e0'];
-  text(msg[0], 278, 63, 7, msg[1]); text(`CLEARS ${tr.clears}`, 540, 63, 6, '#9ab0d4', 'right', FONT, null);
+  const cs = d.steps[tr.prog], tb = TOUCH() && G.tsp && cs && !tr.done && !T.demo ? slotButton(cs.move) : null; G.trTap = tb ? tb.label : null;
+  text(msg[0] + (tb ? '  ·  OR TAP ' + tb.label : ''), 278, 63, 7, msg[1]); text(`CLEARS ${tr.clears}`, 540, 63, 6, '#9ab0d4', 'right', FONT, null);
   sb(558, 40, 76, 20, 'SHOW ME', () => trainerReset(true)); sb(558, 66, 76, 20, 'RESET', () => trainerReset()); sb(558, 92, 76, 20, 'MOVES', () => { G.paused = true; openMoveList(G.p1, 'pause'); });
   panel(8, 82, 66, 10 * 13 + 14, 'rgba(14,18,44,.85)', '#4a4f8c'); text('INPUT', 41, 89, 6, '#9ab0d4', 'center', FONT, null);
   T.hist.forEach((h, j) => { const y = 102 + j * 13; text(String(Math.min(99, h.n)), 24, y, 6, j ? '#9ab0d4' : '#fff6e0', 'right', FONT, null); drawTokens([h.dir, ...h.btns], 27, y, 11); });
@@ -865,7 +873,7 @@ const kp = new URLSearchParams(location.search).get('kibble'); if (QS.get('clip'
 addEventListener('mb:wallet', () => refreshOwned().catch(() => {}));
 if (!K.DEMO) K.initKibble(kp || undefined).catch((e) => console.warn('kibble-pay unavailable', e));
 // fit canvas
-function fit() { const vw = innerWidth, vh = innerHeight, d = devicePixelRatio || 1, s0 = Math.min(vw / W, vh / H), si = Math.floor(s0 * d) / d, s = si >= s0 * 0.9 && !(document.body.classList.contains('touch') && vw - W * s0 >= 60) ? si : s0; /* integer device-pixel scale when it costs <10% size: even pixels, no shimmer. Phones with 30px+ side bars use the exact full-height fit instead */ cv.style.width = Math.floor(W * s) + 'px'; cv.style.height = Math.floor(H * s) + 'px'; }
+function fit() { const vw = innerWidth, vh = innerHeight, d = devicePixelRatio || 1, s0 = Math.min(vw / W, vh / H, document.body.classList.contains('touch') && vw > vh && G.tsp ? scaleCap(vh) : 9), si = Math.floor(s0 * d) / d, s = si >= s0 * 0.9 && !(document.body.classList.contains('touch') && vw - W * s0 >= 60) ? si : s0; /* integer device-pixel scale when it costs <10% size: even pixels, no shimmer. Phones with 30px+ side bars use the exact full-height fit instead */ cv.style.width = Math.floor(W * s) + 'px'; cv.style.height = Math.floor(H * s) + 'px'; }
 addEventListener('resize', fit); fit();
 // landscape-phone side-bar glow (layout only): a 48x27 copy of the live frame, blurred by CSS behind the arena. ~7 fps, off when the tab is hidden or reduced motion is on.
 { const bgEl = document.getElementById('bg'), bgCv = document.createElement('canvas'), bgc = bgCv.getContext('2d'); bgCv.width = 48; bgCv.height = 27;

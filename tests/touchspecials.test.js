@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { makeMatch, step, RULES } from '../src/logic.js';
-import { SPECIALS, specialById, macroFrames, macroLength, TouchMacro, canUse, STEP_TICKS } from '../src/touchspecials.js';
+import { SPECIALS, specialById, macroFrames, macroLength, TouchMacro, canUse, STEP_TICKS, SLOT_BUTTON, slotButton, BUTTON_TONE } from '../src/touchspecials.js';
+import { moveList, drills, SPECIAL_ORDER } from '../src/moves.js';
 import { encode, decode, BITS } from '../src/netcode.js';
 import { ROSTER, BOSS } from '../src/roster.js';
 const ALL = [...ROSTER, BOSS];
@@ -61,4 +62,22 @@ test('wiring: touch special buttons exist in the page and only the touch layer f
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   for (const sp of SPECIALS) assert.ok(html.includes(`data-sp="${sp.id}"`), sp.id);
   const src = fs.readFileSync(new URL('../src/touchspecials.js', import.meta.url), 'utf8'); assert.ok(!/from '\.\/logic/.test(src), 'pure module, no sim import');
+});
+
+test('Move List and Combo Trainer: every special row / drill step maps to its matching one-tap button (touch hint); keyboard rows stay as they are', () => {
+  assert.deepEqual(Object.values(SLOT_BUTTON).sort(), SPECIALS.map((x) => x.id).sort(), 'six slots <-> six buttons');
+  for (const sp of SPECIAL_ORDER) assert.ok(slotButton(sp.slot), 'button for slot ' + sp.slot);
+  assert.deepEqual(SPECIAL_ORDER.map((sp) => slotButton(sp.slot).label).sort(), ['OVER', 'RISE', 'RUSH', 'SHOT', 'SLIDE', 'SUPER']);
+  for (const id of SPECIALS.map((x) => x.id)) assert.ok(BUTTON_TONE[id], 'tone ' + id);
+  for (const ch of ALL) {
+    const rows = moveList(ch), sp = rows.filter((r) => r.group === 'SPECIALS' || r.group === 'SUPER');
+    assert.equal(sp.length, 6, ch.id + ' lists 5 specials + super'); for (const r of sp) assert.ok(slotButton(r.slot), ch.id + ' ' + r.slot);
+    for (const r of rows.filter((x) => x.group !== 'SPECIALS' && x.group !== 'SUPER')) assert.equal(slotButton(r.slot), null, 'strings / cancels / basics get no button chip');
+    // the motion shown in the row is the motion the button plays: same slot, same P/K family
+    for (const r of sp) { const s = slotButton(r.slot), last = macroFrames(s.id, 1).at(-1); assert.ok(r.input.at(-1) === 'P' || r.input.at(-1) === 'K', 'row ends on P or K'); assert.equal(r.input.at(-1) === 'P' ? !!last.lp : !!last.lk, true, ch.id + ' ' + r.slot + ' button press matches the row'); }
+    for (const d of drills(ch)) for (const st of d.steps) { const b = slotButton(st.move); if (st.motion || st.move === 'super') assert.ok(b, ch.id + ' ' + d.id + ' special step has a button'); else assert.equal(b, null, 'plain normal step has none'); }
+  }
+  const src = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(/TOUCH\(\) && G\.tsp \? slotButton\(r\.slot\)/.test(src), 'move list chip only on touch with the buttons on');
+  assert.ok(/TOUCH\(\) && G\.tsp && cs[^;]*slotButton\(cs\.move\)/.test(src), 'trainer hint only on touch with the buttons on');
 });

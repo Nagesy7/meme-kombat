@@ -19,8 +19,19 @@ for (const [w, h] of sizes) {
   const wait = (f, a) => pg.waitForFunction(f, a, { timeout: 15000 }), tap = (p) => pg.touchscreen.tap(p.x, p.y);
   const lp = C(await box('[data-k=lp]'));
   ok(V + ': special buttons are hidden on the title screen', !(await pg.locator('#sp').isVisible()));
+  ok(V + ': stick and face buttons are hidden on the title (they covered the line-up)', !(await pg.locator('#stick').isVisible()) && !(await pg.locator('[data-k=lp]').isVisible()));
   await pg.touchscreen.tap(w / 2, h / 3); await wait(() => window.__mb.scr === 'menu'); await tap(lp); await wait(() => window.__mb.scr === 'select');
   ok(V + ': hidden on the fighter select screen', !(await pg.locator('#sp').isVisible()));
+  { // phone scaling of the select screen: the info card (canvas 514,40 122x138) and the fighter text block stay clear of every touch control and the wallet / pause buttons
+    await pg.waitForTimeout(400); const cvb = await box('canvas'), k = cvb.width / 640, toS = (x, y, ww, hh) => ({ x: cvb.x + x * k, y: cvb.y + y * k, width: ww * k, height: hh * k });
+    const card = toS(514, 56, 122, 120), grid = toS(133, 50, 380, 130), txt = toS(150, 196, 290, 120);
+    await pg.waitForSelector('#inu-wallet', { timeout: 8000 }).catch(() => {}); const ctl = []; for (const sel of ['#stick', '[data-k=jump]', '[data-k=lp]', '[data-k=hp]', '[data-k=lk]', '[data-k=hk]']) ctl.push(await box(sel));
+    const dom = []; for (const sel of ['#top', '#inu-wallet', '#inu-profile-badge']) { const l = pg.locator(sel).first(); if (await l.count() && await l.isVisible()) dom.push(await l.boundingBox()); }
+    ok(V + ': select: info card clear of the stick and face buttons', ctl.every((o) => !hit(card, o)));
+    ok(V + ': select: fighter text block clear of the face buttons', ctl.slice(1).every((o) => !hit(txt, o)), 'text right edge ' + Math.round(txt.x + txt.width));
+    ok(V + ': select: card and roster grid clear of the pause / sound / wallet widgets', dom.every((o) => !hit(card, o) && !hit(grid, o)), dom.length + ' widgets checked' + (dom.length < 2 ? ' (wallet script not reachable)' : ''));
+    ok(V + ': select: the whole grid is on screen with tiles >= 44px tall', grid.x >= 0 && grid.x + grid.width <= w && 62 * k >= 44, 'tile ' + Math.round(62 * k) + 'px');
+  }
   await pg.waitForTimeout(300); await tap(lp); await wait(() => window.__mb.scr === 'ladder'); await pg.waitForTimeout(500); await tap(lp); await wait(() => window.__mb.scr === 'fight');
   await pg.evaluate(() => (window.__mb.cpuLevel = -1)); await wait(() => window.__mb.match.phase === 'fight');
   const place = (x0, x1) => pg.evaluate(([a, c]) => { const m = window.__mb.match; m.f[0].x = a; m.f[1].x = c; m.f[0].meter = 0; m.f[1].hp = 99999; m.f[1].maxHp = 99999; }, [x0, x1]);
@@ -30,10 +41,16 @@ for (const [w, h] of sizes) {
   const ids = ['shot', 'over', 'rise', 'rush', 'slide', 'super'], B = {}; for (const id of ids) B[id] = await box('[data-sp=' + id + ']');
   const others = { stick: await box('#stick'), jump: await box('#jump'), lp: await box('[data-k=lp]'), hp: await box('[data-k=hp]'), lk: await box('[data-k=lk]'), hk: await box('[data-k=hk]') }, cv = await box('canvas');
   ok(V + ': all 6 special buttons inside the screen', ids.every((i) => B[i].x >= 0 && B[i].y >= 0 && B[i].x + B[i].width <= w && B[i].y + B[i].height <= h), ids.map((i) => Math.round(B[i].width) + 'x' + Math.round(B[i].height)).join(' '));
-  ok(V + ': each special button >= 34px', ids.every((i) => B[i].width >= 34 && B[i].height >= 34));
-  ok(V + ': no overlap with stick, jump or LP/HP/LK/HK', ids.every((i) => Object.values(others).every((o) => !hit(B[i], o))));
+  const Z = await box('#stickzone'), sc9 = cv.height / 360, fight = { x: cv.x, y: cv.y + (318 - 120) * sc9, width: cv.width, height: 120 * sc9 }, faces = ['jump', 'lp', 'hp', 'lk', 'hk'].map((k) => others[k]);
+  const R = (o) => ({ x: o.x, y: o.y, width: o.width, height: o.height });
+  ok(V + ': each special button is at least 44x44px', ids.every((i) => B[i].width >= 43.99 && B[i].height >= 43.99), ids.map((i) => B[i].width.toFixed(1) + 'x' + B[i].height.toFixed(1)).join(' '));
+  ok(V + ': no special button intersects JUMP, LP, HP, LK or HK (>= 8px clear)', ids.every((i) => faces.every((o) => !hit({ x: B[i].x - 8, y: B[i].y - 8, width: B[i].width + 16, height: B[i].height + 16 }, o))), 'closest gap ' + Math.min(...ids.flatMap((i) => faces.map((o) => Math.max(o.x - (B[i].x + B[i].width), B[i].y - (o.y + o.height), B[i].x - (o.x + o.width) , -999)))).toFixed(1));
+  ok(V + ': no special button intersects the floating-stick zone', ids.every((i) => !hit(B[i], R(Z))) && B.shot.x >= Z.x + Z.width, 'zone ' + Math.round(Z.x) + '..' + Math.round(Z.x + Z.width) + ' row starts ' + Math.round(B.shot.x));
+  ok(V + ': no special button intersects the fighters (head-to-feet band of the arena)', ids.every((i) => !hit(B[i], fight)), 'feet y ' + (fight.y + fight.height).toFixed(1) + ' row top ' + B.shot.y.toFixed(1));
+  ok(V + ': no overlap with the stick base itself', ids.every((i) => !hit(B[i], others.stick)));
   ok(V + ': buttons do not overlap each other', ids.every((i, x) => ids.every((j, y) => x >= y || !hit(B[i], B[j]))));
-  ok(V + ': buttons stay below the HUD meter bars', ids.every((i) => B[i].y > cv.y + (80 * cv.height) / 360));
+  ok(V + ': the arena keeps the phone fill (>= 94% of the full-height fit)', cv.height >= Math.floor(h) * 0.94 - 1, Math.round(cv.height) + 'px of ' + h);
+  { const lg = await pg.evaluate(() => { const l = document.getElementById('inu-legal'); if (!l) return null; const r = l.getBoundingClientRect(), v = getComputedStyle(l).visibility; return { right: r.right, v }; }); ok(V + ': the legal footer does not sit under the special row', !lg || lg.v === 'hidden' || lg.right < B.shot.x - 2, JSON.stringify(lg)); }
   if (SHOTS) await pg.screenshot({ path: SHOTS + '/touch-fight-' + V + '.png' });
   // every special from one real tap, facing right
   const move = () => pg.evaluate(() => window.__mb.match.f[0].move?.name || null);
@@ -66,6 +83,16 @@ for (const [w, h] of sizes) {
   await place(150, 560); await pg.evaluate(() => { const f = window.__mb.match.f[0]; f.st = 'idle'; f.move = null; window.__mb.paused = true; }); await pg.waitForTimeout(100);
   await tap(C(B.shot)); await pg.waitForTimeout(400); const pm = await move(); await pg.evaluate(() => (window.__mb.paused = false)); ok(V + ': no special fires while paused', pm == null, 'got ' + pm);
   const v = await pg.evaluate(() => ({ sx: scrollX, sy: scrollY, scale: visualViewport.scale })); ok(V + ': no scroll or zoom', v.sx === 0 && v.sy === 0 && v.scale === 1, JSON.stringify(v));
+  // Move List + Combo Trainer show the matching one-tap button next to each special (touch only)
+  await pg.evaluate(() => { window.__mb.paused = false; window.__mbUI.openMoveList('inu', 'select'); }); await wait(() => window.__mb.scr === 'movelist'); await pg.waitForTimeout(400);
+  const chips = await pg.evaluate(() => [...(window.__mb.mlTap || [])]); ok(V + ': Move List shows "or tap" chips SHOT RUSH RISE SLIDE OVER SUPER', JSON.stringify(chips.slice().sort()) === JSON.stringify(['OVER', 'RISE', 'RUSH', 'SHOT', 'SLIDE', 'SUPER']), chips.join(','));
+  if (SHOTS) await pg.screenshot({ path: SHOTS + '/touch-movelist-' + V + '.png' });
+  await pg.evaluate(() => window.__mbUI.startTrainer('inu')); await wait(() => window.__mb.scr === 'fight' && window.__mb.mode === 'trainer'); await pg.waitForTimeout(300);
+  const trN = await pg.evaluate(() => { const T = window.__mb.tr, i = T.list.findIndex((d) => d.id === 'lk-low'); window.__mbUI.trainerPick(i - T.i); return i; }); await pg.waitForTimeout(300);
+  const before = await pg.evaluate(() => window.__mb.trTap); await tap(C(await box('[data-k=lk]'))); // LK connects = step 1 of "LK xx slide" -> the slide step is now the current one
+  let tt = null; for (let i = 0; i < 30 && tt !== 'SLIDE'; i++) { await pg.waitForTimeout(40); tt = await pg.evaluate(() => window.__mb.trTap); }
+  ok(V + ': Combo Trainer step text says OR TAP SLIDE once the slide step is next (and nothing on the plain LK step)', tt === 'SLIDE' && before == null, 'drill ' + trN + ' before ' + before + ' after ' + tt);
+  if (SHOTS) await pg.screenshot({ path: SHOTS + '/touch-trainer-' + V + '.png' });
   // settings switch: off -> buttons gone (saved flag mb.tsp), other saves untouched
   await pg.evaluate(() => localStorage.setItem('mb.tsp', 'false')); await pg.reload(); await pg.waitForTimeout(900);
   await pg.touchscreen.tap(w / 2, h / 3); await wait(() => window.__mb.scr === 'menu'); await tap(lp); await wait(() => window.__mb.scr === 'select'); await pg.waitForTimeout(300); await tap(lp); await wait(() => window.__mb.scr === 'ladder'); await pg.waitForTimeout(500); await tap(lp); await wait(() => window.__mb.scr === 'fight'); await pg.waitForTimeout(400);
@@ -73,6 +100,9 @@ for (const [w, h] of sizes) {
   ok(V + ': no page errors', !errs.length, errs.join(' | '));
   await ctx.close();
 }
+{ const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }), pg = await ctx.newPage(); await pg.goto(URL); await pg.waitForTimeout(900);
+  await pg.evaluate(() => window.__mbUI.openMoveList('inu', 'select')); await pg.waitForFunction(() => window.__mb.scr === 'movelist', null, { timeout: 8000 }); await pg.waitForTimeout(300);
+  ok('desktop / keyboard Move List: no tap chips (unchanged)', (await pg.evaluate(() => (window.__mb.mlTap || []).length)) === 0); await ctx.close(); }
 await b.close(); srv.close();
 const pass = results.filter((r) => r.pass).length; console.log('\n' + pass + '/' + results.length + ' passed');
 fs.mkdirSync('proof', { recursive: true }); fs.writeFileSync('proof/e2e-touch-results.json', JSON.stringify(results, null, 1));

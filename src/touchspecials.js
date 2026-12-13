@@ -40,3 +40,30 @@ export class TouchMacro {
 }
 // is the button usable right now? (only SUPER depends on state: it needs a full bag meter)
 export const canUse = (id, meter) => { const s = specialById(id); return !!s && (!s.needsMeter || meter >= 100); };
+
+// ---- touch layout geometry (pure, so a unit test can check every phone size; main.js applies it, e2e-touch.mjs checks the real DOM) ----
+// The six buttons sit in ONE row at the very bottom, left of the face buttons (LP/HP/LK/HK/JUMP): below the fighters' feet, clear of the
+// face buttons and of the floating-stick zone. Each is a 44px square tap target. A 640x360 arena has only 42 units under the feet line
+// (GY = 318), so on short phones the canvas is scaled down a few percent (scaleCap) to leave a 44px strip below the fighters.
+export const SP_SIZE = 44, SP_GAP = 4, SP_BOTTOM = 1, SP_CLEAR = 8, SP_FEET_CLEAR = 1, ARENA_H = 360, ARENA_GY = 318;
+export const spRowWidth = (n = SPECIALS.length) => n * SP_SIZE + (n - 1) * SP_GAP;
+// face-button cluster size (JUMP + LP/HP/LK/HK arc): same maths as layoutPad() in main.js, from the short side of the screen
+const clamp = (lo, v, hi) => Math.max(lo, Math.min(hi, v));
+export function clusterWidth(vw, vh) { const m = Math.min(vw, vh), J = clamp(72, 0.21 * m, 88), B = clamp(46, 0.13 * m, 58), R = Math.max(J / 2 + B / 2 + 12, (B + 8) / (2 * Math.sin((33 * Math.PI) / 360))); return J / 2 + R + B / 2; }
+// biggest canvas scale that still leaves SP_SIZE + SP_BOTTOM + SP_FEET_CLEAR px under the fighters' feet (canvas is centred vertically)
+export const scaleCap = (vh) => (vh / 2 - (SP_SIZE + SP_BOTTOM + SP_FEET_CLEAR)) / (ARENA_H / 2 - (ARENA_H - ARENA_GY));
+// rects in screen px (x, y, w, h) for a landscape viewport; edge = right inset (safe area) already in px
+export function touchLayout(vw, vh, edge = 0) {
+  const s = Math.min(vw / 640, vh / ARENA_H, scaleCap(vh)), cw = 640 * s, ch = ARENA_H * s, cx = (vw - cw) / 2, cy = (vh - ch) / 2, cl = clusterWidth(vw, vh);
+  const faceLeft = vw - edge - 14 - cl, rowW = spRowWidth(), rowRight = faceLeft - SP_CLEAR, rowLeft = rowRight - rowW, y = vh - SP_BOTTOM - SP_SIZE;
+  return { scale: s, canvas: { x: cx, y: cy, w: cw, h: ch }, faceLeft, row: { x: rowLeft, y, w: rowW, h: SP_SIZE },
+    fight: { x: cx, y: cy + (ARENA_GY - 120) * s, w: cw, h: 120 * s }, // fighters' band: head to feet
+    zoneW: Math.max(96, Math.min(0.44 * vw, rowLeft - 6)) };
+}
+
+
+// Move List / Combo Trainer hints for touch: which one-tap button plays each special (slot names come from moves.js SPECIAL_ORDER)
+export const SLOT_BUTTON = { proj: 'shot', rush: 'rush', rise: 'rise', low: 'slide', over: 'over', super: 'super' };
+export const slotButton = (slot) => specialById(SLOT_BUTTON[slot]) || null;
+// colour family of each button: punch specials blue, kick specials green, super pink (matches the buttons on screen)
+export const BUTTON_TONE = { shot: '#3a7ac8', over: '#3a7ac8', rise: '#3a7ac8', rush: '#3ec46a', slide: '#3ec46a', super: '#ff5aa8' };
