@@ -33,3 +33,6 @@ body.padactive #touch{display:none!important}
 body.nofx #bg{display:none!important}
 #rot{display:none;position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 40px + 56.25vw + 12px);text-align:center;font:9px/1.5 "Press Start 2P",monospace;color:#ffe9a8;text-shadow:0 1px 0 #000;pointer-events:none;z-index:1}
 @media (orientation:portrait){body.touch #rot{display:block}}
+
+/* fight: wallet pill + home button hidden so the P2 portrait/name (top right of the HUD) stay visible */
+body.fight-hud #inu-wallet{display:none!important}

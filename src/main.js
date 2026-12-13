@@ -167,7 +167,10 @@ function fitPill() {
     if (l) { const r = b.getBoundingClientRect(); l.style.left = Math.round(r.right + 4) + 'px'; l.style.bottom = Math.round(2 + Math.max(0, (r.height - l.getBoundingClientRect().height) / 2)) + 'px'; } }
   else { if (C.position) { delete C.position; b.style.left = b.style.bottom = ''; } if (l) { l.style.left = '4px'; l.style.bottom = '2px'; } }
 }
-setInterval(fitPill, 400); addEventListener('resize', () => setTimeout(fitPill, 200));
+setInterval(fitPill, 400);
+// Fight HUD vs the wallet pill + home button (kibble-pay #inu-wallet, top right): on a landscape phone they covered the P2 portrait and name.
+// Hide them while a fight is on screen; they come back on every other screen, so the wallet stays reachable from the menu.
+setInterval(() => { const on = G.scr === 'fight'; if (document.body.classList.contains('fight-hud') !== on) document.body.classList.toggle('fight-hud', on); }, 150); addEventListener('resize', () => setTimeout(fitPill, 200));
 const zone = document.getElementById('stickzone'), stick = document.getElementById('stick'), knob = document.getElementById('knob');
 const roles = new PointerRoles(); let stk = null, stickDirs = { u: 0, d: 0, l: 0, r: 0 };
 function syncTouch() {
