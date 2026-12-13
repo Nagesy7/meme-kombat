@@ -25,3 +25,11 @@ body.touch #touch{display:block}
 #vaultLink{position:fixed;transform:translateY(-50%);font-family:ui-monospace,Menlo,Consolas,monospace;color:#9ab0d4;text-decoration:underline;z-index:3;white-space:nowrap;pointer-events:auto}#vaultLink[hidden]{display:none}
 body.touch #touch.hide{display:none}
 body.padactive #touch{display:none!important}
+
+/* phone fill: the 640x360 arena keeps its 16:9 shape (the fight logic is built on it), so on a landscape phone it scales to the full screen
+   height with no integer-snap shrink, and the side bars glow with a blurred copy of the live frame instead of flat black. */
+#bg{display:none;position:fixed;inset:0;z-index:-1;pointer-events:none;background:#120a1e 0 0/100% 100% no-repeat;filter:blur(14px) saturate(1.25) brightness(.78);transform:scale(1.2)}
+@media (orientation:landscape){body.touch #bg{display:block}}
+body.nofx #bg{display:none!important}
+#rot{display:none;position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 40px + 56.25vw + 12px);text-align:center;font:9px/1.5 "Press Start 2P",monospace;color:#ffe9a8;text-shadow:0 1px 0 #000;pointer-events:none;z-index:1}
+@media (orientation:portrait){body.touch #rot{display:block}}

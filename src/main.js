@@ -846,8 +846,13 @@ const kp = new URLSearchParams(location.search).get('kibble'); if (QS.get('clip'
 addEventListener('mb:wallet', () => refreshOwned().catch(() => {}));
 if (!K.DEMO) K.initKibble(kp || undefined).catch((e) => console.warn('kibble-pay unavailable', e));
 // fit canvas
-function fit() { const vw = innerWidth, vh = innerHeight, d = devicePixelRatio || 1, s0 = Math.min(vw / W, vh / H), si = Math.floor(s0 * d) / d, s = si >= s0 * 0.9 ? si : s0; /* integer device-pixel scale when it costs <10% size: even pixels, no shimmer */ cv.style.width = Math.floor(W * s) + 'px'; cv.style.height = Math.floor(H * s) + 'px'; }
+function fit() { const vw = innerWidth, vh = innerHeight, d = devicePixelRatio || 1, s0 = Math.min(vw / W, vh / H), si = Math.floor(s0 * d) / d, s = si >= s0 * 0.9 && !(document.body.classList.contains('touch') && vw - W * s0 >= 60) ? si : s0; /* integer device-pixel scale when it costs <10% size: even pixels, no shimmer. Phones with 30px+ side bars use the exact full-height fit instead */ cv.style.width = Math.floor(W * s) + 'px'; cv.style.height = Math.floor(H * s) + 'px'; }
 addEventListener('resize', fit); fit();
+// landscape-phone side-bar glow (layout only): a 48x27 copy of the live frame, blurred by CSS behind the arena. ~7 fps, off when the tab is hidden or reduced motion is on.
+{ const bgEl = document.getElementById('bg'), bgCv = document.createElement('canvas'), bgc = bgCv.getContext('2d'); bgCv.width = 48; bgCv.height = 27;
+  const calm = matchMedia?.('(prefers-reduced-motion: reduce)');
+  setInterval(() => { const on = document.body.classList.contains('touch') && innerWidth > innerHeight && !document.hidden && !calm?.matches; document.body.classList.toggle('nofx', !!calm?.matches);
+    if (!on) return; bgc.drawImage(cv, 0, 0, 48, 27); bgEl.style.backgroundImage = 'url(' + bgCv.toDataURL() + ')'; }, 150); }
 // 🏠 Back to Inu Verse hooks (kibble-pay mountHome): confirm mid-match, save first.
 globalThis.__inuHome = { busy: () => G.scr === 'fight' ? 'Leave this fight and go back to Inu Verse? The match is forfeited (rank kept).' : false };
 window.__mbUI = { shopRects: () => ({ shop: SHOP_RECT, devs: DEVS_RECT, nudge: NUDGE_BOX, nudgeBtns: NUDGE_BTNS }), nudge: () => G.nudge && { ...G.nudge }, pads: () => ({ count: PM.count(), list: PM.list().map((g) => ({ index: g.index, id: g.id })), slots: [PM.family(0), PM.family(1)], active: G.padActive, fam: curFam(), maps: { ps: padMap('ps'), xbox: padMap('xbox'), generic: padMap('generic') }, vibe: G.vibe, pauseI: G.pauseI, padsI: G.padsI, remap: G.remap, padsFam: G.padsFam }), openMoveList, startTrainer, trainerReset, trainerPick, ML, menuRect: (i) => MENU_RECT(i), fxLevel: () => FX(), fxMon: FXM, refreshFeed, dailyNow, audioStarted }; // e2e/screenshot hooks (UI navigation + read-only state, no game-state cheats)
